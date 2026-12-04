@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kenchiku-AI Editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm, precise architect's tool; the model speaks, the chrome stays quiet
+   IDEA: a drafting table: tracing paper (prompt) left, the model centre, the spec sheet right
+   PICTURE: the live three.js home itself, filling the centre of the screen
+   COLOUR and TYPE: paper white, graphite ink, one blueprint blue from the plan tracing; IBM Plex Sans, Plex Mono for dimensions
+   LAYOUT: three columns on desktop; on phones the model first, then prompt, then inspector */
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ec,#14161c);--panel:light-dark(#fbfaf6,#1b1e26);--ink:light-dark(#1d1f24,#e8e6df);--mut:light-dark(#67665f,#9d9b92);--line:light-dark(#dcd8cc,#2e323c);--blue:light-dark(#3346d3,#8f9bff);--blueSoft:light-dark(#e7eafb,#262c50);--ok:light-dark(#2f7d4f,#6fcf97)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;overflow:hidden}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+h2{font-size:13px;font-weight:600;margin:0 0 8px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head><body>
+<div class="app">
+<style>
+.app{display:grid;grid-template-rows:56px minmax(0,1fr);height:100vh;height:100dvh}
+header{display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:700;font-size:18px;letter-spacing:-.01em;white-space:nowrap}.brand span{color:var(--blue)}
+.proj{color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
+@media(max-width:600px){.proj,.status b{display:none}}
+</style>
+<header>
+  <div class="brand">Kenchiku<span>-AI</span></div>
+  <div class="proj" id="proj">Untitled home</div>
+  <div class="status"><i class="dot"></i><b>Blender MCP</b> simulated</div>
+</header>
+
+<div class="main">
+<style>
+.main{display:grid;grid-template-columns:330px minmax(0,1fr) 300px;min-height:0}
+aside{background:var(--panel);overflow:auto;min-height:0}
+.left{border-right:1px solid var(--line);display:flex;flex-direction:column}
+.right{border-left:1px solid var(--line)}
+@media(max-width:1000px){.main{grid-template-columns:300px minmax(0,1fr)}.right{grid-column:1/-1;border:0;border-top:1px solid var(--line)}body{overflow:auto}.app{height:auto}.main{min-height:calc(100dvh - 56px)}.view{min-height:520px}}
+@media(max-width:700px){.main{grid-template-columns:1fr}.view{order:-1;height:62vh;min-height:380px}.left{border:0;border-top:1px solid var(--line)}}
+.log{flex:1;padding:16px;display:flex;flex-direction:column;gap:12px;overflow:auto;min-height:160px}
+.msg{padding:10px 12px;border-radius:10px;font-size:14px}
+.msg.user{align-self:flex-end;background:var(--blueSoft);max-width:90%}
+.msg.bot{border:1px solid var(--line)}
+.msg small{display:block;color:var(--mut);font-size:12px;margin-bottom:6px}
+.steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px}
+.steps li{display:grid;grid-template-columns:16px 1fr;gap:8px;font-size:13px;align-items:start}
+.steps li code{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--blue);display:block}
+.steps li span{color:var(--mut)}
+.tick{width:14px;height:14px;margin-top:3px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--blue);animation:spin .8s linear infinite}
+.done .tick{animation:none;border-color:var(--ok);background:var(--ok)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.composer{padding:12px 16px 16px;border-top:1px solid var(--line);display:grid;gap:10px}
+textarea{width:100%;resize:vertical;min-height:72px;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:5px 10px;font-size:12.5px;min-height:32px;text-align:left}
+.chip:hover{border-color:var(--blue);color:var(--blue)}
+.primary{background:var(--blue);color:#fff;border:0;border-radius:10px;min-height:44px;font-weight:600}
+.primary:disabled{opacity:.5;cursor:default}
+@media(max-width:700px){.log{max-height:42vh;min-height:120px}.chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}.chip{flex:none;white-space:nowrap;scroll-snap-align:start}.composer{position:sticky;bottom:0;background:var(--panel)}}
+:root[data-theme=dark] .primary{color:#11131a}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .primary{color:#11131a}}
+</style>
+<aside class="left">
+  <div class="log" id="log" aria-live="polite"></div>
+  <form class="composer" id="composer">
+    <h2>Describe a home or ask for a change</h2>
+    <textarea id="prompt" rows="3" placeholder="Two bedrooms and a shared living room"></textarea>
+    <div class="chips" id="chips"></div>
+    <button class="primary" id="send" type="submit">Generate</button>
+  </form>
+</aside>
+
+<style>
+.view{position:relative;overflow:hidden;background:var(--bg);touch-action:none}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.bar{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;pointer-events:none}
+.bar>*{pointer-events:auto}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;box-shadow:0 1px 2px rgb(0 0 0/.06)}
+.seg button{border:0;background:transparent;border-radius:7px;padding:6px 14px;min-height:36px;font-size:14px;color:var(--mut)}
+.seg button[aria-pressed=true]{background:var(--blueSoft);color:var(--blue);font-weight:600}
+.seg button:disabled{opacity:.35;cursor:default}
+.sun{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:10px;font-size:13px}
+.sun input{width:130px;accent-color:var(--blue)}
+.tag{position:absolute;right:12px;bottom:12px;font-size:12px;color:var(--mut);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.lbl{position:absolute;transform:translate(-50%,-50%);background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:12.5px;white-space:nowrap;cursor:pointer;text-align:center;line-height:1.3}
+.lbl i{display:block;font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:11px;color:var(--mut)}
+.lbl.sel{border-color:var(--blue);color:var(--blue)}
+.help{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;white-space:nowrap}
+.pad{position:absolute;right:12px;bottom:48px;display:grid;grid-template-columns:repeat(3,44px);gap:4px}
+.pad button{height:44px;border:1px solid var(--line);background:var(--panel);border-radius:10px;font-size:18px;user-select:none;-webkit-user-select:none}
+.err{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--mut)}
+.pad[hidden],.help[hidden],.err[hidden]{display:none}
+@media(pointer:fine) and (min-width:701px){.pad{display:none!important}}
+@media(max-width:700px){
+  .bar{top:8px;left:8px;right:8px}
+  .seg{padding:2px}.seg button{padding:6px 10px;font-size:13px}
+  .sun{left:8px;bottom:8px;padding:6px 10px;gap:8px}.sun input{width:84px}
+  .tag,.help{display:none!important}
+  .pad{right:8px;bottom:8px}
+  .lbl{font-size:11.5px;padding:2px 6px}.lbl i{display:none}
+}
+@media(max-width:380px){.sun span{display:none}.seg button{padding:6px 8px}}
+</style>
+<section class="view" id="view" aria-label="3D model viewport">
+  <canvas id="c"></canvas>
+  <div id="labels"></div>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="View mode">
+      <button data-mode="orbit" aria-pressed="true">Orbit</button>
+      <button data-mode="plan" aria-pressed="false">Plan</button>
+      <button data-mode="walk" aria-pressed="false">Walk</button>
+    </div>
+    <div class="seg" role="group" aria-label="History">
+      <button id="undo" disabled title="Undo (Ctrl+Z)">Undo</button>
+      <button id="redo" disabled title="Redo (Ctrl+Shift+Z)">Redo</button>
+    </div>
+  </div>
+  <label class="sun">Sun <input id="sun" type="range" min="6" max="18" step="0.25" value="10"><span class="mono" id="sunv">10:00</span></label>
+  <div class="tag">Prototype</div>
+  <div class="help" id="help" hidden>W A S D to move · arrows to turn · drag to look · Esc to leave</div>
+  <div class="pad" id="pad" hidden>
+    <span></span><button data-k="f" aria-label="Forward">↑</button><span></span>
+    <button data-k="l" aria-label="Turn left">↺</button><button data-k="b" aria-label="Back">↓</button><button data-k="r" aria-label="Turn right">↻</button>
+  </div>
+  <div class="err" id="err" hidden></div>
+</section>
+
+<style>
+.sec{padding:16px;border-bottom:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px}
+.stats dt{color:var(--mut)}.stats dd{margin:0;text-align:right;font-family:"IBM Plex Mono",monospace;font-size:13px;white-space:nowrap}
+.big{font-size:22px;font-weight:600;font-family:"IBM Plex Mono",monospace;white-space:nowrap}
+.note{font-size:12px;color:var(--mut)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 6px;font-size:14px}
+input[type=range]{width:100%;accent-color:var(--blue)}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{width:36px;height:36px;border-radius:8px;border:2px solid var(--line)}
+.sw button[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 2px var(--blueSoft)}
+.name{width:100%;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.fins{display:grid;gap:6px;margin-top:8px}
+.fin{display:grid;grid-template-columns:36px 1fr auto;gap:10px;align-items:center;text-align:left;border:1px solid var(--line);background:transparent;border-radius:10px;padding:8px;min-height:52px}
+.fin[aria-pressed=true]{border-color:var(--blue);background:var(--blueSoft)}
+.fin i{width:36px;height:36px;border-radius:6px;display:block}
+.fin b{font-weight:500;font-size:14px;display:block}.fin small{color:var(--mut);font-size:12px}
+.fin em{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:12.5px;white-space:nowrap;text-align:right}
+.rooms{display:grid;gap:4px}
+.rooms button{display:flex;justify-content:space-between;gap:8px;border:0;background:transparent;border-radius:8px;padding:8px 10px;min-height:40px;text-align:left;font-size:14px}
+.rooms button:hover{background:var(--bg)}.rooms button[aria-pressed=true]{background:var(--blueSoft);color:var(--blue)}
+.rooms span{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--mut);white-space:nowrap}
+.ghost{width:100%;border:1px solid var(--line);background:transparent;border-radius:10px;min-height:44px;font-size:14px}
+pre{overflow:auto;max-height:200px;font-size:11.5px;background:var(--bg);padding:8px;border-radius:8px}
+@media(min-width:1600px){.main{grid-template-columns:380px minmax(0,1fr) 340px}}
+@media(max-width:1000px) and (min-width:701px){.right{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.right .sec{border-bottom:0;border-top:1px solid var(--line)}.right .sec:nth-child(odd){border-right:1px solid var(--line)}}
+@media(max-width:700px){.sec{padding:14px 16px}.fin{grid-template-columns:32px 1fr auto}.fin i{width:32px;height:32px}}
+</style>
+<aside class="right" id="insp"></aside>
+</div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>'BDT '+Math.round(n).toLocaleString('en-US');
+const m2=n=>n.toFixed(2);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+let THREE,OrbitControls;
+try{THREE=await import('three');({OrbitControls}=await import('three/addons/controls/OrbitControls.js'));}
+catch(e){const er=$('#err');er.hidden=false;er.textContent='The 3D engine (three.js) could not load. Check your connection and reload.';throw e}
+
+const FIN={
+  porcelain:{name:'Polished porcelain',rate:1500,base:'#e8e6e1',grout:'#cfccc4',size:.6,rough:.15},
+  clay:{name:'Textured clay tile',rate:1100,base:'#c8875a',grout:'#a96d47',size:.4,rough:.85},
+  oak:{name:'Oak plank',rate:2200,base:'#b98c5b',grout:'#9c7347',size:1,rough:.55,plank:true},
+  concrete:{name:'Polished concrete',rate:700,base:'#b4b2ac',grout:'#b4b2ac',size:2,rough:.35}
+};
+const PAINT={chalk:['Chalk white','#eeeae2'],sand:['Warm sand','#e2d3ba'],sage:['Sage','#cbd6c1'],mist:['Mist blue','#cfd9e3']};
+const W2N={a:1,an:1,one:1,single:1,two:2,three:3,four:4,five:5};
+
+let S=null,sel=null,mode='orbit';
+const undoS=[],redoS=[];
+
+/* ---------- layout from a spec ---------- */
+function layout(sp,keep={}){
+  const pub=[],pri=[];
+  pub.push({type:'living',name:sp.studio?'Studio':'Living room',w:sp.studio?6:5,d:4});
+  if(sp.dining)pub.push({type:'dining',name:'Dining',w:3,d:4});
+  pub.push({type:'kitchen',name:'Kitchen',w:3.5,d:4});
+  for(let i=0;i<sp.bed;i++)pri.push({type:'bed',name:sp.bed>1?'Bedroom '+(i+1):'Bedroom',w:3.4,d:3.2});
+  for(let i=0;i<sp.bath;i++)pri.push({type:'bath',name:sp.bath>1?'Bath '+(i+1):'Bath',w:1.8,d:3.2});
+  const sum=a=>a.reduce((s,r)=>s+r.w,0),W=Math.max(sum(pub),sum(pri));
+  const place=(row,y)=>{const k=W/sum(row);let x=0;for(const r of row){r.w=Math.round(r.w*k*100)/100;r.x=x;r.y=y;x+=r.w}row.at(-1).w=Math.round((W-row.at(-1).x)*100)/100};
+  place(pub,0);if(pri.length)place(pri,4);
+  return [...pub,...pri].map((r,i)=>({...r,id:'r'+i,floor:keep[r.name]||(r.type==='bath'?'porcelain':r.type==='bed'?'oak':'porcelain')}));
+}
+const dims=()=>({W:Math.max(...S.rooms.map(r=>r.x+r.w)),D:Math.max(...S.rooms.map(r=>r.y+r.d))});
+
+function openings(){
+  const {W,D}=dims(),ops=[],e=1e-3;
+  for(const r of S.rooms){
+    const win=(axis,at,a,b,big)=>{const len=b-a,w=r.type==='bath'?.6:Math.min(big?2.4:1.4,len-.8),c=(a+b)/2;ops.push({axis,at,a:c-w/2,b:c+w/2,kind:'window'})};
+    if(r.y<e)win('h',0,r.x,r.x+r.w,r.type==='living');
+    if(Math.abs(r.y+r.d-D)<e)win('h',D,r.x,r.x+r.w,false);
+    if(r.x<e){if(r.type==='living')ops.push({axis:'v',at:0,a:1.2,b:2.2,kind:'door',into:1});else win('v',0,r.y,r.y+r.d)}
+    if(Math.abs(r.x+r.w-W)<e)win('v',W,r.y,r.y+r.d);
+    if(r.y>e)ops.push({axis:'h',at:r.y,a:r.x+.35,b:r.x+1.25,kind:'door',into:1});
+    if(r.y<e&&r.x>e)ops.push({axis:'v',at:r.x,a:r.d/2-.6,b:r.d/2+.6,kind:'arch'});
+  }
+  return ops;
+}
+
+/* ---------- three.js scene ---------- */
+const view=$('#view'),canvas=$('#c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,1,.05,200);camera.rotation.order='YXZ';
+const controls=new OrbitControls(camera,canvas);controls.enableDamping=true;controls.maxPolarAngle=1.47;controls.minDistance=3;controls.maxDistance=45;
+scene.add(new THREE.HemisphereLight(0xffffff,0xd6cfbf,.85));
+const sunL=new THREE.DirectionalLight(0xfff1dc,2.2);sunL.castShadow=true;sunL.shadow.mapSize.set(2048,2048);
+Object.assign(sunL.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:1,far:80});sunL.shadow.bias=-.0004;scene.add(sunL);
+const groundMat=new THREE.MeshStandardMaterial({color:0xeeeae0,roughness:1});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.01;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(60,60,0x000000,0x000000);grid.material.transparent=true;grid.material.opacity=.06;scene.add(grid);
+const model=new THREE.Group();scene.add(model);
+let wallGroup,floorMeshes=[],wallMeshes=[],rise=1;
+
+function applyTheme(){
+  const bg=getComputedStyle(document.body).backgroundColor,pn=getComputedStyle($('aside')).backgroundColor;
+  scene.background=new THREE.Color(bg);groundMat.color=new THREE.Color(pn);
+  const dark=scene.background.getHSL({}).l<.4;grid.material.color.set(dark?0xffffff:0x000000);
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',applyTheme);
+const themeObs=new MutationObserver(applyTheme);themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+const texCache={};
+function finTex(k){
+  if(texCache[k])return texCache[k];
+  const f=FIN[k],c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.fillStyle=f.base;g.fillRect(0,0,256,256);
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let i=0;i<1400;i++){g.fillStyle=`rgba(${rnd()<.5?'255,255,255':'0,0,0'},${rnd()*.07})`;g.fillRect(rnd()*256,rnd()*256,2,2)}
+  if(f.plank){for(let i=0;i<5;i++){g.fillStyle=`rgba(0,0,0,${.02+(i*3%5)*.018})`;g.fillRect(0,i*51.2,256,51.2);g.fillStyle=f.grout;g.fillRect(0,i*51.2,256,2);g.fillRect((i*97+40)%256,i*51.2,2,51.2)}}
+  else if(f.size<2){g.fillStyle=f.grout;g.fillRect(0,0,256,3);g.fillRect(0,0,3,256)}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+  return texCache[k]=t;
+}
+const M=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.85,...o});
+const wood=M(0xc9a77a,{roughness:.6}),glass=M(0xcfe6f2,{roughness:.05,transparent:true,opacity:.22}),cap=M(0x3b3b3d);
+function box(parent,w,h,d,x,y,z,mat,cast=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);return m}
+
+function build(animate){
+  for(const ch of [...model.children]){model.remove(ch);ch.traverse(o=>{o.geometry&&o.geometry.dispose();if(o.material&&o.material.map)o.material.map.dispose()})}
+  floorMeshes=[];wallMeshes=[];
+  const {W,D}=dims(),H=S.wallH,T=.15;model.position.set(-W/2,0,-D/2);
+  for(const r of S.rooms){
+    const f=FIN[r.floor],t=finTex(r.floor).clone();t.repeat.set(r.w/f.size,r.d/f.size);t.needsUpdate=true;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(r.w,r.d),new THREE.MeshStandardMaterial({map:t,roughness:f.rough}));
+    m.rotation.x=-Math.PI/2;m.position.set(r.x+r.w/2,.005,r.y+r.d/2);m.receiveShadow=true;m.userData={kind:'room',id:r.id};model.add(m);floorMeshes.push(m);
+  }
+  wallGroup=new THREE.Group();model.add(wallGroup);
+  const wallMat=M(PAINT[S.paint][1],{roughness:.92});
+  const lines=new Map();
+  const add=(axis,at,a,b)=>{const k=axis+at.toFixed(2);if(!lines.has(k))lines.set(k,{axis,at,iv:[]});lines.get(k).iv.push([a,b])};
+  for(const r of S.rooms){add('h',r.y,r.x,r.x+r.w);add('h',r.y+r.d,r.x,r.x+r.w);add('v',r.x,r.y,r.y+r.d);add('v',r.x+r.w,r.y,r.y+r.d)}
+  const ops=openings();
+  const piece=(axis,at,a,b,y0,y1)=>{if(b-a<.01||y1-y0<.01)return;const len=b-a,h=y1-y0,c=(a+b)/2;
+    const m=axis==='h'?box(wallGroup,len,h,T,c,y0+h/2,at,wallMat):box(wallGroup,T,h,len,at,y0+h/2,c,wallMat);m.userData={kind:'walls'};wallMeshes.push(m);
+    if(Math.abs(y1-H)<.01)axis==='h'?box(wallGroup,len,.02,T+.002,c,H+.01,at,cap,false):box(wallGroup,T+.002,.02,len,at,H+.01,c,cap,false)};
+  const along=(axis,at,c,y,len,h,d)=>axis==='h'?box(wallGroup,len,h,d,c,y,at,wood):box(wallGroup,d,h,len,at,y,c,wood);
+  for(const L of lines.values()){
+    const iv=L.iv.sort((p,q)=>p[0]-q[0]),merged=[];
+    for(const [a,b] of iv){const last=merged.at(-1);if(last&&a<=last[1]+1e-3)last[1]=Math.max(last[1],b);else merged.push([a,b])}
+    for(let [a,b] of merged){
+      if(L.axis==='h'){a-=T/2;b+=T/2}
+      const mine=ops.filter(o=>o.axis===L.axis&&Math.abs(o.at-L.at)<1e-3&&o.a>=a-1e-3&&o.b<=b+1e-3).sort((p,q)=>p.a-q.a);
+      let cur=a;
+      for(const o of mine){
+        piece(L.axis,L.at,cur,o.a,0,H);const c=(o.a+o.b)/2,w=o.b-o.a;
+        if(o.kind==='window'){piece(L.axis,L.at,o.a,o.b,0,.9);piece(L.axis,L.at,o.a,o.b,2.1,H);
+          const g=L.axis==='h'?box(wallGroup,w,1.2,.02,c,1.5,L.at,glass,false):box(wallGroup,.02,1.2,w,L.at,1.5,c,glass,false);g.receiveShadow=false;
+          along(L.axis,L.at,c,.92,w,.05,T+.06);along(L.axis,L.at,c,2.08,w,.05,T+.02);
+          for(const p of [o.a+.025,o.b-.025,...(w>1.6?[c]:[])])L.axis==='h'?box(wallGroup,.05,1.2,T+.02,p,1.5,L.at,wood):box(wallGroup,T+.02,1.2,.05,L.at,1.5,p,wood);
+        }else{piece(L.axis,L.at,o.a,o.b,o.kind==='arch'?2.3:2.1,H);
+          if(o.kind==='door'){const geo=new THREE.BoxGeometry(L.axis==='h'?w-.04:.04,2.05,L.axis==='h'?.04:w-.04);geo.translate(L.axis==='h'?(w-.04)/2:0,0,L.axis==='h'?0:(w-.04)/2);
+            const leaf=new THREE.Mesh(geo,wood);leaf.castShadow=true;leaf.position.set(L.axis==='h'?o.a+.02:L.at,1.025,L.axis==='h'?L.at:o.a+.02);leaf.rotation.y=L.axis==='h'?-1.2:1.2;wallGroup.add(leaf)}}
+        cur=o.b;
+      }
+      piece(L.axis,L.at,cur,b,0,H);
+    }
+  }
+  furnish();
+  if(sel){const r=S.rooms.find(x=>x.id===sel);if(r){const bm=M(0x3346d3,{emissive:0x3346d3,emissiveIntensity:.5});const z=.02,t=.07;
+    box(model,r.w,z,t,r.x+r.w/2,.01,r.y+t/2,bm,false);box(model,r.w,z,t,r.x+r.w/2,.01,r.y+r.d-t/2,bm,false);box(model,t,z,r.d,r.x+t/2,.01,r.y+r.d/2,bm,false);box(model,t,z,r.d,r.x+r.w-t/2,.01,r.y+r.d/2,bm,false)}}
+  rise=animate?0:1;wallGroup.scale.y=animate?.001:1;
+  renderLabels();
+}
+function furnish(){
+  const g=new THREE.Group();wallGroup.add(g);
+  const soft=M(0x5a6cc0),linen=M(0xe9e4da),dark=M(0x6d5a48,{roughness:.6}),white=M(0xf4f2ee,{roughness:.3}),leaf=M(0x4f8a4a),pot=M(0xb5643c);
+  for(const r of S.rooms){const cx=r.x+r.w/2,b=r.y+r.d;
+    if(r.type==='bed'){box(g,1.5,.35,2,cx,.25,b-1.15,linen);box(g,1.5,.12,1.3,cx,.47,b-.85,soft);box(g,1.6,.9,.08,cx,.45,b-.12,dark);box(g,.5,.5,.4,cx+1.05,.25,b-.35,dark)}
+    if(r.type==='living'){box(g,2.2,.42,.9,cx,.21,b-.6,soft);box(g,2.2,.45,.2,cx,.55,b-.15,soft);box(g,1.1,.35,.6,cx,.18,b-1.7,dark);
+      const p=new THREE.Mesh(new THREE.CylinderGeometry(.18,.14,.35,16),pot);p.position.set(r.x+r.w-.45,.18,r.y+.5);p.castShadow=true;g.add(p);
+      const l=new THREE.Mesh(new THREE.SphereGeometry(.38,14,10),leaf);l.position.set(r.x+r.w-.45,.7,r.y+.5);l.castShadow=true;g.add(l)}
+    if(r.type==='kitchen'){box(g,r.w-.4,.9,.6,cx,.45,r.y+.38,white);box(g,1.2,.75,.8,cx,.375,r.y+r.d-1.4,dark)}
+    if(r.type==='dining'){box(g,1.6,.75,.9,cx,.375,r.y+r.d/2,dark)}
+    if(r.type==='bath'){box(g,.7,.5,1.5,r.x+r.w-.45,.25,b-.85,white);box(g,.4,.42,.6,r.x+.35,.21,b-.45,white)}
+  }
+}
+
+/* ---------- labels ---------- */
+const labels=$('#labels'),v3=new THREE.Vector3();
+function renderLabels(){
+  labels.innerHTML=S.rooms.map(r=>`<div class="lbl${r.id===sel?' sel':''}" data-id="${r.id}">${esc(r.name)}<i>${m2(r.w)} × ${m2(r.d)}</i></div>`).join('');
+}
+labels.addEventListener('click',e=>{const el=e.target.closest('.lbl');if(el)select(el.dataset.id)});
+function placeLabels(){
+  const {W,D}=dims(),w=view.clientWidth,h=view.clientHeight;labels.hidden=mode==='walk';
+  for(const el of labels.children){const r=S.rooms.find(x=>x.id===el.dataset.id);if(!r)continue;
+    v3.set(r.x+r.w/2-W/2,.05,r.y+r.d/2-D/2).project(camera);
+    el.style.display=v3.z>1?'none':'';el.style.left=((v3.x+1)/2*w)+'px';el.style.top=((1-v3.y)/2*h)+'px'}
+}
+
+/* ---------- camera modes ---------- */
+let yaw=0,pitch=0;
+function frame(){const {W,D}=dims(),s=Math.max(W,D);controls.target.set(0,0,0);camera.position.set(s*.55,s*.85,s*.95);controls.update()}
+function setMode(m){
+  mode=m;document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
+  $('#help').hidden=$('#pad').hidden=m!=='walk';
+  if(m==='walk'){controls.enabled=false;const {W,D}=dims(),r=S.rooms.find(x=>x.type==='living');camera.position.set(r.x+r.w/2-W/2,1.6,r.y+r.d-1.4-D/2);yaw=0;pitch=-.05;camera.fov=70}
+  else{controls.enabled=true;camera.fov=50;controls.enableRotate=m==='orbit';
+    if(m==='plan'){const {W,D}=dims();controls.target.set(0,0,0);camera.position.set(0,Math.max(W,D*1.6)*1.15+3,.01);controls.update()}else frame()}
+  camera.updateProjectionMatrix();
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+const keys={},pad={};
+addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'&&!e.target.closest('input,textarea')){e.preventDefault();e.shiftKey?doRedo():doUndo();return}
+  if(e.target.closest('input,textarea'))return;
+  if(mode==='walk'){if(e.code==='Escape')setMode('orbit');if(e.code.startsWith('Arrow'))e.preventDefault();keys[e.code]=true}});
+addEventListener('keyup',e=>{keys[e.code]=false});
+$('#pad').querySelectorAll('button').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',e=>{e.preventDefault();pad[k]=true});for(const ev of ['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>{pad[k]=false})});
+let drag=null;
+canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY};if(mode==='walk')canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!drag||mode!=='walk')return;yaw-=(e.clientX-drag.x)*.004;pitch=Math.max(-1.2,Math.min(1.2,pitch-(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY});
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+canvas.addEventListener('pointerup',e=>{
+  if(drag&&mode!=='walk'&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<5){
+    ray.far=Infinity;const b=canvas.getBoundingClientRect();ndc.set((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1);ray.setFromCamera(ndc,camera);
+    const hit=ray.intersectObjects([...floorMeshes,...wallMeshes])[0];select(hit?(hit.object.userData.kind==='room'?hit.object.userData.id:'walls'):null)}
+  drag=null});
+function walk(dt){
+  const f=(keys.KeyW||keys.ArrowUp||pad.f?1:0)-(keys.KeyS||keys.ArrowDown||pad.b?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  yaw+=((keys.ArrowLeft||pad.l?1:0)-(keys.ArrowRight||pad.r?1:0))*dt*1.7;
+  const fw=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),rt=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  const mv=fw.multiplyScalar(f).add(rt.multiplyScalar(s));
+  if(mv.lengthSq()>0){mv.normalize().multiplyScalar(2.2*dt);
+    for(const step of [mv,new THREE.Vector3(mv.x,0,0),new THREE.Vector3(0,0,mv.z)]){if(step.lengthSq()===0)continue;
+      ray.set(new THREE.Vector3(camera.position.x,1,camera.position.z),step.clone().normalize());ray.far=step.length()+.3;
+      if(!ray.intersectObjects(wallMeshes).length){camera.position.add(step);break}}}
+  camera.rotation.set(pitch,yaw,0);
+}
+const sunI=$('#sun');
+function setSun(){const hr=+sunI.value,a=(hr-6)/12*Math.PI;sunL.position.set(Math.cos(a)*22,Math.sin(a)*18+1.5,-9);sunL.intensity=.6+Math.sin(a)*1.9;
+  $('#sunv').textContent=String(Math.floor(hr)).padStart(2,'0')+':'+String(Math.round(hr%1*60)).padStart(2,'0')}
+sunI.addEventListener('input',setSun);
+
+const ro=new ResizeObserver(()=>{const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix()});ro.observe(view);
+const clock=new THREE.Clock();
+function loop(){const dt=Math.min(clock.getDelta(),.05);
+  if(rise<1){rise=Math.min(1,rise+dt/1.1);wallGroup.scale.y=Math.max(.001,1-Math.pow(1-rise,3))}
+  if(mode==='walk')walk(dt);else controls.update();
+  renderer.render(scene,camera);if(S)placeLabels();requestAnimationFrame(loop)}
+
+/* ---------- state + edits ---------- */
+function snapshot(){if(S){undoS.push(JSON.stringify({S,sel}));if(undoS.length>60)undoS.shift();redoS.length=0}}
+function restore(j){const o=JSON.parse(j);S=o.S;sel=o.sel;build(false);ui()}
+function doUndo(){if(!undoS.length)return;redoS.push(JSON.stringify({S,sel}));restore(undoS.pop())}
+function doRedo(){if(!redoS.length)return;undoS.push(JSON.stringify({S,sel}));restore(redoS.pop())}
+$('#undo').addEventListener('click',doUndo);$('#redo').addEventListener('click',doRedo);
+function select(id){sel=id;build(false);ui()}
+function edit(fn){snapshot();fn();build(false);ui()}
+
+function ui(){
+  $('#undo').disabled=!undoS.length;$('#redo').disabled=!redoS.length;
+  document.querySelectorAll('[data-mode]').forEach(b=>b.disabled=!S);
+  if(!S){$('#insp').innerHTML='<div class="sec note">Send a prompt to generate a home.</div>';return}
+  const {W,D}=dims(),area=S.rooms.reduce((s,r)=>s+r.w*r.d,0),cost=S.rooms.reduce((s,r)=>s+r.w*r.d*FIN[r.floor].rate,0);
+  $('#proj').textContent=S.title;
+  const r=S.rooms.find(x=>x.id===sel);
+  let selHTML='<p class="note">Click a room on the model, or pick one below, to change its name and floor finish. Click a wall to edit all walls.</p>';
+  if(r){const a=r.w*r.d,curC=a*FIN[r.floor].rate;
+    selHTML=`<input class="name" id="rname" value="${esc(r.name)}" aria-label="Room name">
+    <dl class="stats" style="margin:10px 0 0"><dt>Size</dt><dd>${m2(r.w)} × ${m2(r.d)} m</dd><dt>Area</dt><dd>${a.toFixed(1)} m²</dd></dl>
+    <div class="row"><span>Floor finish</span><span class="note">Layout unchanged</span></div>
+    <div class="fins">${Object.entries(FIN).map(([k,f])=>{const c=a*f.rate,d=c-curC;return `<button class="fin" data-fin="${k}" aria-pressed="${k===r.floor}"><i style="background:${f.base}"></i><span><b>${f.name}</b><small>${fmt(f.rate)}/m²</small></span><em>${fmt(c)}${k===r.floor?'':`<br><small>${d>0?'+':'−'}${fmt(Math.abs(d)).slice(4)}</small>`}</em></button>`}).join('')}</div>`}
+  else if(sel==='walls')selHTML='<p class="note">All walls selected. Set height and paint under Model above.</p>';
+  $('#insp').innerHTML=`
+  <div class="sec"><h2>Model</h2>
+    <div class="big">${fmt(cost)}</div><div class="note">Estimated floor finishes · illustrative rates</div>
+    <dl class="stats" style="margin-top:12px"><dt>Rooms</dt><dd>${S.rooms.length}</dd><dt>Floor area</dt><dd>${area.toFixed(1)} m²</dd><dt>Footprint</dt><dd>${m2(W)} × ${m2(D)} m</dd></dl>
+    <div class="row"><label for="wh">Wall height</label><span class="mono" id="whv">${S.wallH.toFixed(2)} m</span></div>
+    <input type="range" id="wh" min="2.4" max="3.6" step="0.05" value="${S.wallH}">
+    <div class="row"><span>Wall paint</span><span class="note">${PAINT[S.paint][0]}</span></div>
+    <div class="sw">${Object.entries(PAINT).map(([k,[n,c]])=>`<button data-paint="${k}" aria-label="${n}" aria-pressed="${k===S.paint}" style="background:${c}"></button>`).join('')}</div>
+  </div>
+  <div class="sec"><h2>${r?'Selected room':sel==='walls'?'Selected: walls':'Selection'}</h2>${selHTML}</div>
+  <div class="sec"><h2>Rooms</h2><div class="rooms">${S.rooms.map(x=>`<button data-room="${x.id}" aria-pressed="${x.id===sel}">${esc(x.name)}<span>${(x.w*x.d).toFixed(1)} m²</span></button>`).join('')}</div></div>
+  <div class="sec"><h2>Hand-off to Blender</h2><button class="ghost" id="copy">Copy scene JSON</button>
+    <p class="note" id="copyMsg">The scene spec Claude passes to Blender MCP to build the .blend file.</p></div>`;
+}
+const insp=$('#insp');
+insp.addEventListener('click',e=>{
+  const f=e.target.closest('[data-fin]'),p=e.target.closest('[data-paint]'),rm=e.target.closest('[data-room]');
+  if(f){const r=S.rooms.find(x=>x.id===sel);if(r.floor!==f.dataset.fin)edit(()=>{r.floor=f.dataset.fin})}
+  else if(p&&p.dataset.paint!==S.paint)edit(()=>{S.paint=p.dataset.paint});
+  else if(rm)select(rm.dataset.room);
+  else if(e.target.id==='copy'){const json=JSON.stringify({title:S.title,units:'m',wall_height:S.wallH,wall_paint:S.paint,rooms:S.rooms.map(({id,...r})=>r),openings:openings()},null,1);
+    navigator.clipboard.writeText(json).then(()=>{$('#copyMsg').textContent='Copied. Paste it into Claude with Blender MCP connected.'},()=>{$('#copyMsg').innerHTML='Copy was blocked here. Select the text below:<pre>'+esc(json)+'</pre>'})}
+});
+let sliding=false;
+insp.addEventListener('input',e=>{
+  if(e.target.id==='wh'){if(!sliding){snapshot();sliding=true}S.wallH=+e.target.value;$('#whv').textContent=S.wallH.toFixed(2)+' m';build(false)}
+  if(e.target.id==='rname'){const r=S.rooms.find(x=>x.id===sel);if(!sliding){snapshot();sliding=true}r.name=e.target.value||'Room';renderLabels();
+    const b=insp.querySelector(`[data-room="${r.id}"]`);if(b)b.firstChild.textContent=r.name}
+});
+insp.addEventListener('change',e=>{if(e.target.id==='wh'||e.target.id==='rname'){sliding=false;ui()}});
+
+/* ---------- prompt → simulated Claude + Blender MCP ---------- */
+const log=$('#log');
+function addMsg(who,text){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;log.append(d);log.scrollTop=log.scrollHeight;return d}
+async function steps(list,instant){
+  const d=document.createElement('div');d.className='msg bot';d.innerHTML='<small>Claude · Blender MCP calls (simulated)</small><ul class="steps"></ul>';log.append(d);
+  const ul=d.querySelector('ul');
+  for(const [tool,what] of list){const li=document.createElement('li');li.innerHTML='<i class="tick"></i><div><code></code><span></span></div>';
+    li.querySelector('code').textContent=tool;li.querySelector('span').textContent=what;ul.append(li);log.scrollTop=log.scrollHeight;
+    if(!instant)await sleep(380);li.classList.add('done')}
+  return d;
+}
+function parseSpec(t){
+  const n=re=>{const m=t.match(new RegExp('\\b(\\d+|one|two|three|four|five|a|an|single)[\\s-]+(?:'+re+')'));return m?(W2N[m[1]]??parseInt(m[1])):null};
+  const studio=/studio/.test(t);let bed=n('bed');if(bed==null)bed=studio?0:(/bed/.test(t)?1:2);
+  let bath=n('bath|washroom|toilet');if(bath==null)bath=1;
+  return {studio,bed:Math.max(0,Math.min(4,bed)),bath:Math.max(1,Math.min(3,bath)),dining:/dining/.test(t)};
+}
+const cap1=s=>s[0].toUpperCase()+s.slice(1);
+function finKey(t){return /porcelain/.test(t)?'porcelain':/clay|terracotta/.test(t)?'clay':/oak|wood|timber|plank/.test(t)?'oak':/concrete|cement/.test(t)?'concrete':null}
+function paintKey(t){return /white|chalk/.test(t)?'chalk':/sand|beige|cream/.test(t)?'sand':/sage|green/.test(t)?'sage':/blue|mist|grey|gray/.test(t)?'mist':null}
+
+async function generate(t,instant){
+  const sp=parseSpec(t),keep={};if(S)for(const r of S.rooms)keep[r.name]=r.floor;
+  const rooms=layout(sp,keep);
+  const title=sp.studio?'Studio home':`${sp.bed}-bedroom home`;
+  const {W,D}=(()=>({W:Math.max(...rooms.map(r=>r.x+r.w)),D:Math.max(...rooms.map(r=>r.y+r.d))}))();
+  await steps([['get_scene_info','Read the empty Blender scene'],['execute_blender_code',`Lay out ${rooms.length} rooms on a ${m2(W)} × ${m2(D)} m plan`],['execute_blender_code','Extrude walls to 2.60 m and cut doors and windows'],['set_material','Apply floor finishes and wall paint'],['export_scene','Save kenchiku_home.blend, export glTF for the viewer']],instant);
+  snapshot();S={title,spec:sp,wallH:S?S.wallH:2.6,paint:S?S.paint:'chalk',rooms};sel=null;build(!instant);setMode(mode==='walk'?'orbit':mode);if(mode==='orbit')frame();ui();
+  const area=rooms.reduce((s,r)=>s+r.w*r.d,0);
+  addMsg('bot',`Built a ${title.toLowerCase()}: ${rooms.length} rooms, ${area.toFixed(1)} m² of floor. Click any room to change its finish, or press Walk to step inside.`);
+}
+async function handle(text){
+  const t=text.toLowerCase().trim();if(!t)return;addMsg('user',text);
+  const send=$('#send');send.disabled=true;
+  try{
+    const isAdd=/\b(add|another|extra|one more)\b/.test(t)&&/(bed|bath)/.test(t),isDel=/\b(remove|delete|drop)\b/.test(t)&&/(bed|bath)/.test(t);
+    const fk=finKey(t),pk=/(paint|colou?r|wall)/.test(t)?paintKey(t):null,hm=t.match(/(\d+(?:\.\d+)?)\s*(m\b|metre|meter)/),ht=/(height|ceiling|taller|shorter|higher|lower)/.test(t);
+    if(S&&(isAdd||isDel)){const sp={...S.spec},k=/bath/.test(t)?'bath':'bed';sp[k]+=isAdd?1:-1;sp.bed=Math.max(0,Math.min(4,sp.bed));sp.bath=Math.max(1,Math.min(3,sp.bath));
+      if(sp[k]===S.spec[k]){addMsg('bot',`This prototype supports 0 to 4 bedrooms and 1 to 3 baths, so nothing changed.`);return}
+      const desc=(sp.studio?'studio':`${sp.bed} bedrooms`)+`, ${sp.bath} bath`+(sp.dining?', dining':'');await generate(desc,false);S.spec=sp;return}
+    if(S&&(fk||pk||ht)){
+      const done=[],calls=[];snapshot();
+      if(fk){let tg=/\b(all|every|whole|entire)\b/.test(t)?S.rooms:S.rooms.filter(r=>t.includes(r.name.toLowerCase()));
+        if(!tg.length&&/bedroom/.test(t))tg=S.rooms.filter(r=>r.type==='bed');if(!tg.length&&/bath/.test(t))tg=S.rooms.filter(r=>r.type==='bath');
+        if(!tg.length&&/living/.test(t))tg=S.rooms.filter(r=>r.type==='living');if(!tg.length&&/kitchen/.test(t))tg=S.rooms.filter(r=>r.type==='kitchen');
+        if(!tg.length&&sel&&sel!=='walls')tg=S.rooms.filter(r=>r.id===sel);if(!tg.length)tg=S.rooms;
+        tg.forEach(r=>r.floor=fk);const names=tg.length===S.rooms.length?'every room':tg.map(r=>r.name).join(', ');
+        calls.push(['set_material',`${FIN[fk].name} floor in ${names}`]);done.push(`${names} now ${FIN[fk].name.toLowerCase()}`)}
+      if(ht){let v=hm?+hm[1]:S.wallH+(/(shorter|lower)/.test(t)?-.2:.2);v=Math.round(Math.max(2.4,Math.min(3.6,v))*100)/100;S.wallH=v;
+        calls.push(['execute_blender_code',`Set wall height to ${v.toFixed(2)} m`]);done.push(`walls at ${v.toFixed(2)} m`)}
+      if(pk){S.paint=pk;calls.push(['set_material',`Paint walls ${PAINT[pk][0].toLowerCase()}`]);done.push(`walls painted ${PAINT[pk][0].toLowerCase()}`)}
+      await steps(calls,false);build(false);ui();addMsg('bot',cap1(done.join('; '))+'. Layout unchanged.');return}
+    if(/(bed|studio|bath|kitchen|living|home|house|flat|apartment)/.test(t)){await generate(t,false);return}
+    addMsg('bot',S?'I could not map that to an edit. Try a finish ("clay tile in the living room"), "wall height 3 m", "paint the walls sage", or "add a bedroom".':'Describe a home first, for example "two bedrooms and a shared living room".');
+  }finally{send.disabled=false;ui()}
+}
+$('#composer').addEventListener('submit',e=>{e.preventDefault();const p=$('#prompt');const v=p.value;p.value='';handle(v)});
+$('#prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#composer').requestSubmit()}});
+const CHIPS=['Two bedrooms and a shared living room','Three bedrooms, two baths, kitchen and dining','Studio with a kitchen and bath','Clay tile in the living room','Wall height 3 m','Paint the walls sage','Add a bedroom'];
+$('#chips').innerHTML=CHIPS.map(c=>`<button type="button" class="chip">${esc(c)}</button>`).join('');
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)handle(b.textContent)});
+
+/* ---------- start mid-use ---------- */
+applyTheme();setSun();
+addMsg('user','Two bedrooms and a shared living room');
+await generate('two bedrooms and a shared living room',true);
+undoS.length=0;ui();
+loop();
+}
+</script>
+</body></html>
